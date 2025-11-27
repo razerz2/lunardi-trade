@@ -231,11 +231,17 @@
                 'in_poi': { class: 'bg-yellow-100 text-yellow-800 border-yellow-300', icon: '📍' },
                 'checking_volume': { class: 'bg-purple-100 text-purple-800 border-purple-300', icon: '📊' },
                 'volume_ok': { class: 'bg-green-100 text-green-800 border-green-300', icon: '✅' },
-                'choch_detected': { class: 'bg-orange-100 text-orange-800 border-orange-300', icon: '🔄' },
-                'waiting_retest': { class: 'bg-indigo-100 text-indigo-800 border-indigo-300', icon: '⏳' },
+                'awaiting_choch': { class: 'bg-orange-100 text-orange-800 border-orange-300', icon: '⏳' },
+                'awaiting_retest': { class: 'bg-indigo-100 text-indigo-800 border-indigo-300', icon: '🔄' },
                 'entry_triggered': { class: 'bg-green-500 text-white border-green-600', icon: '🚀' },
+                'entry_blocked': { class: 'bg-yellow-500 text-white border-yellow-600', icon: '🚫' },
+                'entry_error': { class: 'bg-red-500 text-white border-red-600', icon: '❌' },
                 'trade_management': { class: 'bg-teal-100 text-teal-800 border-teal-300', icon: '💼' },
-                'error': { class: 'bg-red-100 text-red-800 border-red-300', icon: '⚠️' }
+                'error': { class: 'bg-red-100 text-red-800 border-red-300', icon: '⚠️' },
+                // Stages legados (compatibilidade)
+                'waiting_choch': { class: 'bg-orange-100 text-orange-800 border-orange-300', icon: '⏳' },
+                'choch_detected': { class: 'bg-orange-100 text-orange-800 border-orange-300', icon: '🔄' },
+                'waiting_retest': { class: 'bg-indigo-100 text-indigo-800 border-indigo-300', icon: '⏳' }
             };
             return configs[stage] || configs['idle'];
         }

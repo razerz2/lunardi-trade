@@ -141,12 +141,17 @@ class SymbolRobotController extends Controller
                 'in_poi'           => 2,
                 'checking_volume'  => 3,
                 'volume_ok'        => 4,
+                'awaiting_choch'   => 5,
+                'awaiting_retest'  => 6,
+                'entry_triggered'  => 7,
+                'entry_blocked'    => 8,
+                'entry_error'      => 9,
+                'trade_management' => 10,
+                'error'            => -1,
+                // Stages legados (mantidos para compatibilidade)
                 'waiting_choch'    => 5,
                 'choch_detected'   => 6,
-                'waiting_retest'   => 7,
-                'entry_triggered'  => 8,
-                'trade_management' => 9,
-                'error'            => -1,
+                'waiting_retest'   => 6,
             ];
             
             return view('robot.symbol', compact('status', 'history', 'stageMap', 'tradingSymbol', 'controlFlag', 'trades'));

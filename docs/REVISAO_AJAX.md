@@ -4,15 +4,18 @@
 
 ### Backend (Laravel)
 
-- [x] **Rota JSON criada** (`/robot/status/json`)
-  - ✅ Protegida com middleware `auth`
-  - ✅ Retorna JSON do modelo RobotStatus
+- [x] **Rotas JSON criadas**
+  - ✅ `/robot/status/json` - Status global (legado)
+  - ✅ `/robot/symbol/{symbol}/json` - Status por símbolo ⭐ Principal
+  - ✅ `/robot/symbols/json` - Lista de todos os símbolos
+  - ✅ Protegidas com middleware `auth`
+  - ✅ Retornam JSON do modelo SymbolRobotStatus
   - ✅ Tratamento de erros implementado
 
-- [x] **Model RobotStatus**
-  - ✅ Casts para array configurados
-  - ✅ Accessors para decodificar JSON de strings
-  - ✅ Método `getStatus()` para obter/ criar registro
+- [x] **Model SymbolRobotStatus**
+  - ✅ Casts para array configurados (last_poi, last_choch, last_ob)
+  - ✅ Fillable configurado
+  - ✅ Relacionamento com símbolo
 
 - [x] **Segurança**
   - ✅ Autenticação obrigatória
@@ -202,4 +205,11 @@ A implementação está completa e funcionando corretamente.
 
 **Data da Revisão:** 2025-11-27
 **Status:** ✅ Aprovado para Produção
+
+**Atualizações:**
+- ✅ Sistema migrado para controle por símbolo
+- ✅ Novos stages mapeados (awaiting_choch, awaiting_retest, entry_blocked, entry_error)
+- ✅ Histórico de etapas implementado
+- ✅ Gráfico de histórico funcional
+- ✅ Interface web atualizada
 

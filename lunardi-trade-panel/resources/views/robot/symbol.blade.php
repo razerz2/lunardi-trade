@@ -358,11 +358,17 @@
                 'in_poi': 'bg-yellow-100 text-yellow-800',
                 'checking_volume': 'bg-purple-100 text-purple-800',
                 'volume_ok': 'bg-green-100 text-green-800',
-                'choch_detected': 'bg-orange-100 text-orange-800',
-                'waiting_retest': 'bg-indigo-100 text-indigo-800',
+                'awaiting_choch': 'bg-orange-100 text-orange-800',
+                'awaiting_retest': 'bg-indigo-100 text-indigo-800',
                 'entry_triggered': 'bg-green-500 text-white',
+                'entry_blocked': 'bg-yellow-500 text-white',
+                'entry_error': 'bg-red-500 text-white',
                 'trade_management': 'bg-teal-100 text-teal-800',
-                'error': 'bg-red-100 text-red-800'
+                'error': 'bg-red-100 text-red-800',
+                // Stages legados (compatibilidade)
+                'waiting_choch': 'bg-orange-100 text-orange-800',
+                'choch_detected': 'bg-orange-100 text-orange-800',
+                'waiting_retest': 'bg-indigo-100 text-indigo-800'
             };
             return classes[stage] || 'bg-gray-100 text-gray-800';
         }

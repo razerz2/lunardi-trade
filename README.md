@@ -14,13 +14,21 @@ lunardi-trade/
 │   │   └── lunardi-trade/
 │   │       └── lunardi-trade.mq5 (EA principal)
 │   └── Include/
-│       └── lunardi_trade/
-│           ├── MarketStructure.mqh (Análise SMC)
-│           ├── VolumeAnalysis.mqh (Análise de Volume)
-│           ├── TradeManager.mqh (Gerenciamento de ordens)
-│           ├── SQLiteWrapper.mqh (Wrapper SQLite DLL)
-│           ├── DatabaseLogger.mqh (Registro em banco SQLite)
-│           └── ControlFlags.mqh (Controle Start/Stop SQLite)
+│       ├── lunardi_trade/
+│       │   ├── DatabaseLogger.mqh (Registro em banco SQLite)
+│       │   ├── ControlFlags.mqh (Controle Start/Stop SQLite)
+│       │   ├── SymbolSync.mqh (Sincronização de símbolos)
+│       │   └── SQLiteWrapper.mqh (Wrapper SQLite DLL)
+│       ├── SMC/
+│       │   ├── MarketStructure.mqh (Análise de estrutura SMC)
+│       │   └── Liquidity.mqh (Análise de liquidez)
+│       ├── Volume/
+│       │   ├── VolumeAnalysis.mqh (Análise de volume)
+│       │   └── VolumeProfile.mqh (Perfil de volume e HVN)
+│       ├── Context/
+│       │   └── HTFContext.mqh (Contexto de timeframes)
+│       └── Trade/
+│           └── TradeManager.mqh (Gerenciamento de ordens)
 └── lunardi-trade-panel/ (Projeto Laravel)
 ```
 
@@ -190,14 +198,16 @@ O banco SQLite é compartilhado entre o EA e o Laravel:
 ### Tabelas
 
 - **trades**: Registro de todas as operações
-- **control_flags**: Status global do robô (start/stop/restart) - legado
-- **robot_status**: Telemetria em tempo real do robô (etapas, POIs, CHoCH, Order Blocks) - legado
-- **symbol_control_flags**: Controle por símbolo (start/stop/restart por ativo)
-- **symbol_robot_status**: Status detalhado por símbolo (etapas, POIs, CHoCH, Order Blocks por ativo)
-- **symbol_status_history**: Histórico de etapas por símbolo
+- **symbol_control_flags**: Controle por símbolo (start/stop/restart por ativo) ⭐ Principal
+- **symbol_robot_status**: Status detalhado por símbolo (etapas, POIs, CHoCH, Order Blocks por ativo) ⭐ Principal
+- **symbol_status_history**: Histórico de etapas por símbolo para gráficos
 - **trading_symbols**: Símbolos sincronizados do MetaTrader
 - **system_flags**: Flags de sistema (ex: request_symbols_resync)
 - **log_entries**: Mensagens de log do EA
+
+**Tabelas legadas (mantidas para compatibilidade):**
+- **control_flags**: Status global do robô - substituída por `symbol_control_flags`
+- **robot_status**: Telemetria global - substituída por `symbol_robot_status`
 
 ## Uso
 
@@ -256,12 +266,25 @@ O EA usa **SQLite real** através de DLL, sem fallbacks. Todas as operações de
 
 ### Estrutura MQL5
 
-- **MarketStructure.mqh**: Implementa análise de estrutura SMC (BOS, POIs, CHoCH)
-- **VolumeAnalysis.mqh**: Implementa análise de volume (divergência, HVN)
-- **TradeManager.mqh**: Gerencia ordens e cálculo de lote
+**Core (`lunardi_trade/`):**
+- **DatabaseLogger.mqh**: Registra trades, logs e status do robô diretamente no SQLite
+- **ControlFlags.mqh**: Controla estado do robô por símbolo via SQLite (lê/escreve symbol_control_flags)
+- **SymbolSync.mqh**: Sincroniza símbolos do MetaTrader para o banco de dados
 - **SQLiteWrapper.mqh**: Wrapper para acesso à DLL SQLite3
-- **DatabaseLogger.mqh**: Registra trades e logs diretamente no SQLite
-- **ControlFlags.mqh**: Controla estado do robô via SQLite (lê/escreve control_flags)
+
+**Análise de Mercado (`SMC/`):**
+- **MarketStructure.mqh**: Implementa análise de estrutura SMC (BOS, POIs, CHoCH)
+- **Liquidity.mqh**: Implementa análise de liquidez e liquidity sweeps
+
+**Análise de Volume (`Volume/`):**
+- **VolumeAnalysis.mqh**: Implementa análise de volume (divergência)
+- **VolumeProfile.mqh**: Implementa perfil de volume e detecção de HVN
+
+**Contexto (`Context/`):**
+- **HTFContext.mqh**: Gerencia contexto de análise em diferentes timeframes
+
+**Gerenciamento de Trades (`Trade/`):**
+- **TradeManager.mqh**: Gerencia ordens, cálculo de lote e execução de trades
 
 ### Estrutura Laravel
 
@@ -278,16 +301,18 @@ O EA usa **SQLite real** através de DLL, sem fallbacks. Todas as operações de
 
 ## Sistema de Monitoramento de Status
 
-O sistema possui telemetria completa para monitorar o robô em tempo real. Acesse **Status do Robô** no painel para ver:
+O sistema possui telemetria completa para monitorar o robô em tempo real por símbolo. Acesse **Ativos** no painel para ver todos os símbolos ou clique em um símbolo específico para ver detalhes:
 
-- ✅ Etapa atual do robô (scanning_htf, in_poi, checking_volume, etc.)
+- ✅ Etapa atual do robô por símbolo (awaiting_choch, awaiting_retest, entry_triggered, etc.)
 - ✅ Mensagem descritiva do que está acontecendo
 - ✅ Último POI detectado (Supply/Demand Zone)
 - ✅ Último sinal de volume (divergence/hvn/both)
 - ✅ Último CHoCH detectado
 - ✅ Último Order Block identificado
+- ✅ Histórico de etapas em gráfico
 - ✅ Erros, se houver
 - ✅ Timestamp da última atualização
+- ✅ Atualização em tempo real via AJAX (500ms)
 
 Para mais detalhes, consulte `docs/ROBOT_STATUS.md`.
 

@@ -86,21 +86,29 @@ POST /robot/symbol/{symbol}/control
 - ✅ Validação de status (start/stop/restart)
 - ✅ Mensagens de feedback ao usuário
 
-## Próximos Passos (MQL5)
+## Status da Implementação MQL5
 
-⚠️ **IMPORTANTE**: As mudanças no código MQL5 ainda precisam ser implementadas.
+✅ **Implementação MQL5 concluída** após ajustes na estrutura.
 
-Consulte o arquivo `docs/MUDANCAS_CONTROLE_POR_SIMBOLO.md` para ver as alterações necessárias nos arquivos:
+### Arquivos MQL5 Atualizados
 
-1. `MQL5/Include/lunardi_trade/ControlFlags.mqh`
-   - Adicionar propriedade `m_symbol`
-   - Modificar queries para usar `WHERE symbol = ?`
-   - Atualizar métodos `ReadStatusFromDB`, `WriteStatusToDB`, `EnsureInitialFlag`
+1. ✅ `MQL5/Include/lunardi_trade/ControlFlags.mqh`
+   - Propriedade `m_symbol` adicionada
+   - Queries atualizadas para usar `WHERE symbol = ?`
+   - Métodos `ReadStatusFromDB`, `WriteStatusToDB`, `EnsureInitialFlag` atualizados
 
-2. `MQL5/Include/lunardi_trade/DatabaseLogger.mqh`
-   - Adicionar propriedade `m_symbol`
-   - Criar tabelas `symbol_control_flags` e `symbol_robot_status`
-   - Modificar `UpdateRobotStatus` para usar `WHERE symbol = ?`
+2. ✅ `MQL5/Include/lunardi_trade/DatabaseLogger.mqh`
+   - Propriedade `m_symbol` adicionada
+   - Tabelas `symbol_control_flags` e `symbol_robot_status` criadas automaticamente
+   - Método `UpdateRobotStatus` atualizado para usar `WHERE symbol = ?`
+   - Método `InsertStatusHistory` adicionado para histórico de etapas
+
+3. ✅ `MQL5/Experts/lunardi-trade/lunardi-trade.mq5`
+   - Usa `Symbol()` para identificar o símbolo atual
+   - Atualiza apenas o status do próprio símbolo
+   - Suporta múltiplas instâncias simultaneamente
+
+Para detalhes técnicos das mudanças, consulte `docs/MUDANCAS_CONTROLE_POR_SIMBOLO.md`.
 
 ## Como Usar
 
@@ -171,5 +179,9 @@ lunardi-trade-panel/
 - ✅ Backend Laravel: 100% completo
 - ✅ Frontend (Views): 100% completo
 - ✅ Rotas e Controllers: 100% completo
-- ⚠️ Código MQL5: Pendente (ver `MUDANCAS_CONTROLE_POR_SIMBOLO.md`)
+- ✅ Código MQL5: 100% completo
+- ✅ Interface Web: 100% atualizada com novos stages
+- ✅ Documentação: 100% atualizada
+
+**Sistema totalmente funcional e pronto para uso em produção.**
 

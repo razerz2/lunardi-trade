@@ -8,21 +8,26 @@ O sistema de status do robô utiliza AJAX para atualização quase em tempo real
 
 ### Backend (Laravel)
 
-**Rota JSON:**
-- **URL:** `/robot/status/json`
+**Rotas JSON:**
+- **URL Global (legado):** `/robot/status/json` - Status global do robô
+- **URL por Símbolo:** `/robot/symbol/{symbol}/json` - Status de um símbolo específico
+- **URL Lista:** `/robot/symbols/json` - Lista de todos os símbolos com status
 - **Método:** GET
 - **Middleware:** `auth`
-- **Retorna:** JSON com todos os campos do `robot_status`
+- **Retorna:** JSON com todos os campos do `symbol_robot_status`
 
-**Controller:**
+**Controller (por símbolo):**
 ```php
-Route::get('/robot/status/json', function () {
-    $status = RobotStatus::find(1);
+Route::get('/robot/symbol/{symbol}/json', function ($symbol) {
+    $status = SymbolRobotStatus::where('symbol', $symbol)->first();
     if (!$status) {
-        $status = RobotStatus::getStatus();
+        $status = new SymbolRobotStatus();
+        $status->symbol = $symbol;
+        $status->current_stage = 'idle';
+        $status->message = 'Aguardando dados do EA';
     }
     return response()->json($status);
-})->name('robot.status.json');
+})->name('robot.symbol.json');
 ```
 
 ### Frontend (JavaScript)
@@ -112,7 +117,7 @@ Route::get('/robot/status/json', function () {
    ↓
 3. fetch() → /robot/status/json
    ↓
-4. Backend busca status no SQLite
+4. Backend busca status do símbolo no SQLite (`symbol_robot_status`)
    ↓
 5. Retorna JSON
    ↓
@@ -159,11 +164,18 @@ updateStatus(); // Primeira chamada imediata
 | `in_poi` | Amarelo | Dentro do POI |
 | `checking_volume` | Roxo | Verificando volume |
 | `volume_ok` | Verde | Volume OK |
-| `choch_detected` | Laranja | CHoCH detectado |
-| `waiting_retest` | Índigo | Aguardando reteste |
+| `awaiting_choch` | Laranja | Aguardando Change of Character |
+| `awaiting_retest` | Índigo | Aguardando reteste do Order Block |
 | `entry_triggered` | Verde escuro | Entrada executada |
+| `entry_blocked` | Amarelo (destaque) | Entrada bloqueada |
+| `entry_error` | Vermelho (destaque) | Erro na entrada |
 | `trade_management` | Verde-água | Gerenciando trades |
-| `error` | Vermelho | Erro |
+| `error` | Vermelho | Erro geral |
+
+**Stages legados (compatibilidade):**
+- `waiting_choch` → mapeado para `awaiting_choch`
+- `choch_detected` → mapeado para `awaiting_retest`
+- `waiting_retest` → mapeado para `awaiting_retest`
 
 ## Troubleshooting
 
@@ -175,7 +187,8 @@ updateStatus(); // Primeira chamada imediata
 1. Verificar console do navegador (F12)
 2. Verificar se o usuário está autenticado
 3. Verificar se a rota está acessível
-4. Verificar se o banco tem o registro (id=1)
+4. Verificar se existe registro para o símbolo em `symbol_robot_status`
+5. Verificar se o símbolo está sincronizado em `trading_symbols`
 
 ### Atualização muito lenta
 
@@ -206,9 +219,10 @@ updateStatus(); // Primeira chamada imediata
 
 ### Funcionalidades Adicionais
 
-1. **Histórico:** Mostrar histórico de mudanças de estado
-2. **Gráficos:** Visualizar mudanças ao longo do tempo
-3. **Alertas:** Notificações quando estados específicos ocorrem
+1. **Histórico:** ✅ Implementado - histórico de etapas em `symbol_status_history`
+2. **Gráficos:** ✅ Implementado - gráfico de histórico de etapas por símbolo
+3. **Alertas:** Notificações quando estados específicos ocorrem (futuro)
+4. **Controle por Símbolo:** ✅ Implementado - controle independente por ativo
 
 ## Conclusão
 
