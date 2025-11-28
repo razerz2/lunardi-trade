@@ -37,9 +37,9 @@ return [
             'database' => env('DB_DATABASE', database_path('database.sqlite')),
             'prefix' => '',
             'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
-            'busy_timeout' => null,
-            'journal_mode' => null,
-            'synchronous' => null,
+            'busy_timeout' => 5000, // Aguardar até 5 segundos se arquivo estiver bloqueado
+            'journal_mode' => 'WAL', // Write-Ahead Logging - melhora acesso concorrente
+            'synchronous' => 'NORMAL', // Balance entre segurança e performance
             'transaction_mode' => 'DEFERRED',
         ],
 

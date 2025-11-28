@@ -48,7 +48,7 @@ input int MagicNumber = 123456;                        // Magic Number
 input int MaxPositions = 1;                            // Máximo de posições simultâneas
 
 input group "=== Database ==="
-input string SqliteDbPath = "C:\\lunardi-trade\\lunardi_trade.sqlite"; // Caminho do SQLite
+input string SqliteDbPath = "C:\\lunardi-trade\\lunardi-trade-panel\\database\\database.sqlite"; // Caminho do SQLite (mesmo banco do Laravel)
 
 input group "=== Control ==="
 input int ControlCheckInterval = 60;                   // Intervalo verificação controle (segundos)
@@ -64,56 +64,158 @@ SMCContext g_ctx;  // Contexto global da estratégia
 
 datetime lastControlCheck = 0;
 datetime lastSymbolSyncCheck = 0;
+string lastTradingStatus = ""; // Para detectar mudanças de status
+datetime lastHeartbeat = 0; // Para log periódico de "vida"
 
 //+------------------------------------------------------------------+
 //| Expert initialization function                                   |
 //+------------------------------------------------------------------+
 int OnInit()
 {
+   Print("========================================");
+   Print("INICIANDO EA LUNARDI-TRADE v2.00");
+   Print("========================================");
+   Print("Símbolo: ", Symbol());
+   Print("Timeframe do gráfico: ", EnumToString(Period()));
+   Print("Data/Hora: ", TimeToString(TimeCurrent(), TIME_DATE|TIME_SECONDS));
+   
    // Validar relação HTF/LTF
+   Print("[INIT] Validando parâmetros de timeframe...");
    if(InpLTF >= InpHTF)
    {
-      Print("ERRO: InpLTF deve ser menor que InpHTF (LTF < HTF).");
+      Print("ERRO: InpLTF (", EnumToString(InpLTF), ") deve ser menor que InpHTF (", EnumToString(InpHTF), ")");
+      return(INIT_PARAMETERS_INCORRECT);
+   }
+   Print("[INIT] ✓ Parâmetros de timeframe válidos: HTF=", EnumToString(InpHTF), " | LTF=", EnumToString(InpLTF));
+   
+   // Validar caminho do banco antes de inicializar
+   Print("[INIT] Validando caminho do banco de dados...");
+   if(StringLen(SqliteDbPath) == 0)
+   {
+      Print("ERRO CRÍTICO: Caminho do banco SQLite não configurado!");
+      Print("      Configure o parâmetro 'SqliteDbPath' nas propriedades do EA");
+      Print("      Exemplo: C:\\\\lunardi-trade\\\\lunardi_trade.sqlite");
       return(INIT_PARAMETERS_INCORRECT);
    }
    
-   // Inicializar componentes
-   if(!dbLogger.Initialize(SqliteDbPath))
+   Print("[INIT] Caminho do banco: ", SqliteDbPath);
+   
+   // Extrair e verificar diretório
+   string dbDir = SqliteDbPath;
+   int lastSlash = StringFind(dbDir, "\\", StringLen(dbDir) - 1);
+   if(lastSlash < 0)
+      lastSlash = StringFind(dbDir, "/", StringLen(dbDir) - 1);
+   
+   if(lastSlash >= 0)
    {
-      Print("ERRO: Falha ao inicializar DatabaseLogger");
-      return(INIT_FAILED);
+      dbDir = StringSubstr(dbDir, 0, lastSlash + 1);
+      Print("[INIT] Diretório do banco: ", dbDir);
+      
+      // Tentar criar diretório se não existir
+      string testFile = dbDir + "lunardi_init_test.tmp";
+      int testHandle = FileOpen(testFile, FILE_WRITE|FILE_TXT);
+      if(testHandle == INVALID_HANDLE)
+      {
+         Print("[INIT] ========================================");
+         Print("[INIT] ERRO: Não foi possível criar arquivo no diretório");
+         Print("[INIT] ========================================");
+         Print("[INIT] Diretório: ", dbDir);
+         Print("[INIT] Ação necessária:");
+         Print("[INIT]   1. Crie o diretório manualmente: ", dbDir);
+         Print("[INIT]   2. Ou ajuste o caminho do banco para um diretório existente");
+         Print("[INIT] ========================================");
+         return(INIT_FAILED);
+      }
+      else
+      {
+         FileClose(testHandle);
+         FileDelete(testFile);
+         Print("[INIT] ✓ Diretório verificado/criado com sucesso");
+      }
    }
    
+   Print("[INIT] Verificando se 'Allow DLL imports' está habilitado...");
+   Print("[INIT] (Se não estiver, o EA falhará ao abrir o banco)");
+   
+   // Inicializar componentes
+   Print("[INIT] Inicializando DatabaseLogger...");
+   if(!dbLogger.Initialize(SqliteDbPath))
+   {
+      Print("========================================");
+      Print("ERRO: Falha ao inicializar DatabaseLogger");
+      Print("========================================");
+      Print("Possíveis causas:");
+      Print("  1. DLL sqlite3.dll não encontrada ou incompatível");
+      Print("  2. 'Allow DLL imports' não está habilitado no MT5");
+      Print("  3. Caminho do banco incorreto: ", SqliteDbPath);
+      Print("  4. Sem permissões de escrita no diretório");
+      Print("  5. DLL corrompida ou versão incompatível");
+      Print("========================================");
+      Print("Soluções:");
+      Print("  1. Verifique se sqlite3.dll está em: MQL5\\Libraries\\");
+      Print("  2. Tools → Options → Expert Advisors → ☑ Allow DLL imports");
+      Print("  3. Use barras duplas no caminho: C:\\\\lunardi-trade\\\\lunardi_trade.sqlite");
+      Print("  4. Baixe DLL compatível: https://github.com/willykornieko/MQL5-SQLite3");
+      Print("========================================");
+      return(INIT_FAILED);
+   }
+   Print("[INIT] ✓ DatabaseLogger inicializado com sucesso");
+   
+   Print("[INIT] Inicializando ControlFlags...");
    if(!controlFlags.Initialize(SqliteDbPath))
    {
       Print("ERRO: Falha ao inicializar ControlFlags");
       return(INIT_FAILED);
    }
+   Print("[INIT] ✓ ControlFlags inicializado com sucesso");
    
+   Print("[INIT] Inicializando SymbolSync...");
    if(!symbolSync.Initialize(SqliteDbPath))
    {
       Print("ERRO: Falha ao inicializar SymbolSync");
       return(INIT_FAILED);
    }
+   Print("[INIT] ✓ SymbolSync inicializado com sucesso");
    
    // Criar tabelas no banco se não existirem
+   Print("[INIT] Criando tabelas no banco de dados...");
    dbLogger.CreateTablesIfNotExists();
+   Print("[INIT] ✓ Tabelas verificadas/criadas");
    
    // Criar registro inicial de controle se não existir
+   Print("[INIT] Verificando flags de controle iniciais...");
    controlFlags.EnsureInitialFlag();
+   Print("[INIT] ✓ Flags de controle verificadas");
    
    // Sincronizar símbolos na inicialização
+   Print("[INIT] Sincronizando símbolos do Market Watch...");
    symbolSync.SyncAllSymbolsToDatabase();
+   Print("[INIT] ✓ Sincronização inicial concluída");
    
    // Inicializar contexto
+   Print("[INIT] Inicializando contexto da estratégia...");
    g_ctx.Initialize();
+   Print("[INIT] ✓ Contexto inicializado");
    
+   // Logs finais
    dbLogger.LogMessage("info", "EA lunardi-trade iniciado com sucesso");
    dbLogger.UpdateRobotStatus("idle", "EA inicializado e aguardando operação");
    
-   Print("EA lunardi-trade inicializado com sucesso");
-   Print("HTF: ", EnumToString(InpHTF), " | LTF: ", EnumToString(InpLTF));
-   Print("Banco de dados: ", SqliteDbPath);
+   Print("========================================");
+   Print("EA LUNARDI-TRADE INICIALIZADO COM SUCESSO");
+   Print("========================================");
+   Print("Configurações:");
+   Print("  - HTF: ", EnumToString(InpHTF));
+   Print("  - LTF: ", EnumToString(InpLTF));
+   Print("  - Símbolo: ", Symbol());
+   Print("  - Magic Number: ", MagicNumber);
+   Print("  - Risk per Trade: ", InpRiskPerTradePercent, "%");
+   Print("  - Risk:Reward: ", InpRR, ":1");
+   Print("  - Banco de dados: ", SqliteDbPath);
+   Print("  - Intervalo verificação controle: ", ControlCheckInterval, " segundos");
+   Print("========================================");
+   Print("EA está rodando e aguardando operações...");
+   Print("========================================");
    
    return(INIT_SUCCEEDED);
 }
@@ -123,9 +225,36 @@ int OnInit()
 //+------------------------------------------------------------------+
 void OnDeinit(const int reason)
 {
-   dbLogger.UpdateRobotStatus("idle", "EA encerrado. Razão: " + IntegerToString(reason));
-   dbLogger.LogMessage("info", "EA lunardi-trade encerrado. Razão: " + IntegerToString(reason));
-   Print("EA lunardi-trade encerrado");
+   string reasonStr = "";
+   
+   switch(reason)
+   {
+      case REASON_PROGRAM:        reasonStr = "EA removido manualmente"; break;
+      case REASON_REMOVE:         reasonStr = "EA removido do gráfico"; break;
+      case REASON_RECOMPILE:      reasonStr = "EA recompilado"; break;
+      case REASON_CHARTCHANGE:    reasonStr = "Timeframe do gráfico alterado"; break;
+      case REASON_CHARTCLOSE:     reasonStr = "Gráfico fechado"; break;
+      case REASON_PARAMETERS:     reasonStr = "Parâmetros alterados"; break;
+      case REASON_ACCOUNT:        reasonStr = "Conta alterada"; break;
+      case REASON_TEMPLATE:       reasonStr = "Template aplicado"; break;
+      case REASON_INITFAILED:     reasonStr = "Falha na inicialização"; break;
+      case REASON_CLOSE:          reasonStr = "Terminal fechado"; break;
+      default:                    reasonStr = "Razão desconhecida (" + IntegerToString(reason) + ")"; break;
+   }
+   
+   Print("========================================");
+   Print("ENCERRANDO EA LUNARDI-TRADE");
+   Print("========================================");
+   Print("Razão: ", reasonStr, " (código: ", reason, ")");
+   Print("Símbolo: ", Symbol());
+   Print("Data/Hora: ", TimeToString(TimeCurrent(), TIME_DATE|TIME_SECONDS));
+   
+   dbLogger.UpdateRobotStatus("idle", "EA encerrado. Razão: " + reasonStr);
+   dbLogger.LogMessage("info", "EA lunardi-trade encerrado. Razão: " + reasonStr);
+   
+   Print("========================================");
+   Print("EA ENCERRADO");
+   Print("========================================");
 }
 
 //+------------------------------------------------------------------+
@@ -371,16 +500,35 @@ void ProcessRetestAndEntry()
 //+------------------------------------------------------------------+
 void OnTick()
 {
+   // Log periódico de "vida" do EA (a cada 5 minutos)
+   if(TimeCurrent() - lastHeartbeat >= 300)
+   {
+      lastHeartbeat = TimeCurrent();
+      Print("[HEARTBEAT] EA está rodando - Símbolo: ", Symbol(), " | Status: ", controlFlags.GetTradingStatus(), " | ", TimeToString(TimeCurrent(), TIME_DATE|TIME_SECONDS));
+   }
+   
    // Verificar pedido de resincronização de símbolos
    if(TimeCurrent() - lastSymbolSyncCheck >= 30)
    {
       lastSymbolSyncCheck = TimeCurrent();
       
-      if(symbolSync.IsSymbolResyncRequested())
+      // Debug: sempre verificar se há pedido
+      bool hasRequest = symbolSync.IsSymbolResyncRequested();
+      
+      if(hasRequest)
       {
-         Print("Pedido de resincronização de símbolos detectado. Iniciando sincronização...");
+         Print("========================================");
+         Print("[SYNC] PEDIDO DE RESINCRONIZAÇÃO DETECTADO");
+         Print("========================================");
+         Print("[SYNC] Iniciando sincronização de símbolos...");
+         Print("[SYNC] Data/Hora: ", TimeToString(TimeCurrent(), TIME_DATE|TIME_SECONDS));
+         
          symbolSync.SyncAllSymbolsToDatabase();
+         
          dbLogger.LogMessage("info", "Sincronização de símbolos executada via pedido do painel");
+         
+         Print("[SYNC] ✓ Sincronização concluída com sucesso");
+         Print("========================================");
       }
    }
    
@@ -390,14 +538,38 @@ void OnTick()
       string status = controlFlags.GetTradingStatus();
       lastControlCheck = TimeCurrent();
       
+      // Log apenas se o status mudou
+      if(status != lastTradingStatus)
+      {
+         Print("========================================");
+         Print("[CONTROL] MUDANÇA DE STATUS DETECTADA");
+         Print("========================================");
+         Print("[CONTROL] Status anterior: ", (StringLen(lastTradingStatus) > 0 ? lastTradingStatus : "N/A"));
+         Print("[CONTROL] Status novo: ", status);
+         Print("[CONTROL] Data/Hora: ", TimeToString(TimeCurrent(), TIME_DATE|TIME_SECONDS));
+         Print("========================================");
+         
+         lastTradingStatus = status;
+      }
+      else
+      {
+         Print("[CONTROL] Verificando status... Status atual: ", status, " (sem mudanças)");
+      }
+      
       if(status == "stop")
       {
          // Não abrir novas posições, apenas gerenciar as existentes
+         if(status != lastTradingStatus)
+         {
+            Print("[CONTROL] ⛔ Robô PARADO - Não abrirá novas posições");
+            Print("[CONTROL]    Gerenciando apenas posições existentes");
+         }
          dbLogger.UpdateRobotStatus("idle", "Robô parado - gerenciando posições existentes");
          return;
       }
       else if(status == "restart")
       {
+         Print("[CONTROL] 🔄 Reiniciando robô - Resetando estado interno...");
          // Resetar estado interno
          g_ctx.Initialize();
          dbLogger.UpdateRobotStatus("idle", "EA reiniciado via controle");

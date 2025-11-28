@@ -248,6 +248,8 @@ Route::middleware('auth')->group(function () {
         ->name('robot.config.index');
     Route::post('/robot/config/sync-symbols', [RobotConfigController::class, 'requestSyncSymbols'])
         ->name('robot.config.sync-symbols');
+    Route::get('/robot/config/sync-status', [RobotConfigController::class, 'getSyncStatus'])
+        ->name('robot.config.sync-status');
 });
 
 require __DIR__.'/auth.php';

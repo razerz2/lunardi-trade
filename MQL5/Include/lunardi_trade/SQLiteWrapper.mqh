@@ -62,6 +62,9 @@
    
    // Última linha inserida
    long sqlite3_last_insert_rowid(int db);
+   
+   // Configurar busy timeout (aguardar antes de retornar erro de bloqueio)
+   int sqlite3_busy_timeout(int db, int ms);
 #import
 
 //+------------------------------------------------------------------+
@@ -161,21 +164,250 @@ CSQLiteWrapper::~CSQLiteWrapper()
 //+------------------------------------------------------------------+
 bool CSQLiteWrapper::Open(string dbPath)
 {
-   if(m_isOpen)
-      Close();
+   Print("[SQLite] Tentando abrir banco de dados...");
+   Print("[SQLite] Caminho: ", dbPath);
    
-   m_dbPath = dbPath;
-   int result = sqlite3_open(dbPath, m_db);
-   
-   if(result != SQLITE_OK)
+   // Validar caminho
+   if(StringLen(dbPath) == 0)
    {
-      string errMsg = GetLastError();
-      Print("ERRO ao abrir banco SQLite: ", errMsg, " | Código: ", result);
-      m_isOpen = false;
+      Print("[SQLite] ERRO: Caminho do banco está vazio!");
       return false;
    }
    
+   // Verificar se o diretório existe (extrair diretório do caminho)
+   string dirPath = dbPath;
+   int lastSlash = StringFind(dirPath, "\\", StringLen(dirPath) - 1);
+   if(lastSlash < 0)
+      lastSlash = StringFind(dirPath, "/", StringLen(dirPath) - 1);
+   
+   if(lastSlash >= 0)
+   {
+      dirPath = StringSubstr(dirPath, 0, lastSlash + 1);
+      Print("[SQLite] Diretório: ", dirPath);
+      
+      // Tentar criar diretório se não existir (usando FileOpen para verificar)
+      int fileHandle = FileOpen(dirPath + "test.tmp", FILE_WRITE|FILE_TXT);
+      if(fileHandle == INVALID_HANDLE)
+      {
+         Print("[SQLite] AVISO: Não foi possível verificar/criar diretório. Continuando...");
+      }
+      else
+      {
+         FileClose(fileHandle);
+         FileDelete(dirPath + "test.tmp");
+      }
+   }
+   
+   // Fechar conexão anterior se existir
+   if(m_isOpen)
+   {
+      Print("[SQLite] Fechando conexão anterior...");
+      Close();
+   }
+   
+   // Resetar handle do banco
+   m_db = 0;
+   m_dbPath = dbPath;
+   
+   // Verificar se o arquivo do banco já existe (criado pelo Laravel)
+   // Tentar abrir em modo leitura para verificar existência
+   Print("[SQLite] Verificando se arquivo existe...");
+   int fileHandle = FileOpen(dbPath, FILE_READ|FILE_BIN);
+   bool dbExists = (fileHandle != INVALID_HANDLE);
+   
+   if(dbExists)
+   {
+      FileClose(fileHandle);
+      long fileSize = FileSize(dbPath);
+      Print("[SQLite] ✓ Banco de dados já existe (criado pelo Laravel)");
+      Print("[SQLite] Tamanho: ", fileSize, " bytes");
+   }
+   else
+   {
+      Print("[SQLite] Banco de dados não existe ou não foi possível acessar via FileOpen");
+      Print("[SQLite] Tentando verificar diretório...");
+      
+      // Extrair diretório
+      string dirPath = dbPath;
+      int lastSlash = StringFind(dirPath, "\\", StringLen(dirPath) - 1);
+      if(lastSlash < 0)
+         lastSlash = StringFind(dirPath, "/", StringLen(dirPath) - 1);
+      
+      if(lastSlash >= 0)
+      {
+         dirPath = StringSubstr(dirPath, 0, lastSlash + 1);
+         Print("[SQLite] Diretório: ", dirPath);
+         
+         // Tentar criar arquivo de teste no diretório
+         string testFile = dirPath + "sqlite_test.tmp";
+         int testHandle = FileOpen(testFile, FILE_WRITE|FILE_TXT);
+         if(testHandle != INVALID_HANDLE)
+         {
+            FileWriteString(testHandle, "test");
+            FileClose(testHandle);
+            FileDelete(testFile);
+            Print("[SQLite] ✓ Diretório é acessível e tem permissões de escrita");
+         }
+         else
+         {
+            Print("[SQLite] ERRO: Não foi possível criar arquivo de teste no diretório");
+            Print("[SQLite] Verifique permissões do diretório: ", dirPath);
+         }
+      }
+      
+      Print("[SQLite] O SQLite tentará criar o arquivo automaticamente");
+   }
+   
+   // Normalizar caminho para Windows (barras duplas)
+   string normalizedPath = dbPath;
+   StringReplace(normalizedPath, "/", "\\");
+   if(normalizedPath != dbPath)
+   {
+      Print("[SQLite] Caminho normalizado (barras duplas): ", normalizedPath);
+      dbPath = normalizedPath;
+   }
+   
+   // Tentar abrir banco
+   Print("[SQLite] Chamando sqlite3_open...");
+   Print("[SQLite] Caminho final: ", dbPath);
+   Print("[SQLite] Tamanho do caminho: ", StringLen(dbPath), " caracteres");
+   
+   // Tentar abrir com flags de criação se não existir
+   // SQLite3_open cria o arquivo automaticamente se não existir
+   int dbHandle = 0;
+   Print("[SQLite] Tentando abrir com caminho: ", dbPath);
+   int result = sqlite3_open(dbPath, dbHandle);
+   
+   Print("[SQLite] Resultado sqlite3_open: ", result, " | Handle: ", dbHandle);
+   
+   // IMPORTANTE: Se result != SQLITE_OK, tratar erro adequadamente
+   if(result != SQLITE_OK)
+   {
+      string errMsg = "Código de erro: " + IntegerToString(result);
+      
+      // Para SQLITE_CANTOPEN, o handle pode ser inválido e não deve ser fechado
+      // Tentar fechar apenas se o handle parecer válido E o erro não for CANTOPEN
+      if(dbHandle > 0 && result != SQLITE_CANTOPEN)
+      {
+         // Tentar fechar handle apenas se não for CANTOPEN
+         // CANTOPEN geralmente retorna handle inválido que causa crash ao fechar
+         Print("[SQLite] Tentando fechar handle após erro...");
+         sqlite3_close(dbHandle);
+         dbHandle = 0;
+      }
+      else if(result == SQLITE_CANTOPEN)
+      {
+         Print("[SQLite] AVISO: Erro CANTOPEN - não tentando fechar handle (pode ser inválido)");
+         // Não fechar handle em caso de CANTOPEN para evitar crash
+         dbHandle = 0;
+      }
+      
+      // Mensagens de erro específicas
+      string errorDesc = "";
+      if(result == SQLITE_CANTOPEN)
+         errorDesc = " (CANTOPEN - Não foi possível abrir o arquivo)";
+      else if(result == SQLITE_ERROR)
+         errorDesc = " (ERROR - Erro geral)";
+      else if(result == SQLITE_NOMEM)
+         errorDesc = " (NOMEM - Sem memória)";
+      
+      Print("[SQLite] ========================================");
+      Print("[SQLite] ERRO ao abrir banco SQLite");
+      Print("[SQLite] ========================================");
+      Print("[SQLite] Código: ", result, errorDesc);
+      Print("[SQLite] Mensagem: ", errMsg);
+      Print("[SQLite] Caminho: ", dbPath);
+      
+      // Verificar se o arquivo existe
+      int checkFile = FileOpen(dbPath, FILE_READ|FILE_BIN);
+      bool fileExists = (checkFile != INVALID_HANDLE);
+      if(checkFile != INVALID_HANDLE)
+         FileClose(checkFile);
+      
+      Print("[SQLite] Arquivo existe: ", (fileExists ? "SIM" : "NÃO"));
+      
+      if(result == SQLITE_CANTOPEN)
+      {
+         Print("[SQLite] ========================================");
+         Print("[SQLite] Possíveis causas do erro CANTOPEN:");
+         Print("[SQLite]   1. Arquivo está bloqueado (Laravel pode estar usando)");
+         Print("[SQLite]   2. Sem permissões de leitura/escrita");
+         Print("[SQLite]   3. Diretório não existe");
+         Print("[SQLite]   4. Caminho incorreto");
+         Print("[SQLite] ========================================");
+         Print("[SQLite] Soluções:");
+         Print("[SQLite]   1. Verifique se o Laravel não está rodando");
+         Print("[SQLite]   2. Verifique permissões do arquivo/diretório");
+         Print("[SQLite]   3. Tente usar caminho com barras simples: C:/lunardi-trade/lunardi_trade.sqlite");
+         Print("[SQLite]   4. Ou barras duplas: C:\\\\lunardi-trade\\\\lunardi_trade.sqlite");
+      }
+      else
+      {
+         Print("[SQLite] ========================================");
+         Print("[SQLite] Verifique:");
+         Print("  1. Se o diretório existe: ", dirPath);
+         Print("  2. Se há permissões de escrita no diretório");
+         Print("  3. Se o caminho está correto");
+         Print("  4. Se a DLL sqlite3.dll está na pasta Libraries");
+         Print("  5. Se 'Allow DLL imports' está habilitado");
+      }
+      Print("[SQLite] ========================================");
+      
+      m_isOpen = false;
+      m_db = 0;
+      return false;
+   }
+   
+   // Verificar se handle é válido
+   if(dbHandle <= 0)
+   {
+      Print("[SQLite] ERRO: Handle do banco inválido após sqlite3_open (resultado OK mas handle = 0)");
+      m_isOpen = false;
+      m_db = 0;
+      return false;
+   }
+   
+   m_db = dbHandle;
    m_isOpen = true;
+   Print("[SQLite] ✓ Banco de dados aberto com sucesso");
+   Print("[SQLite] Handle: ", dbHandle);
+   
+   // Configurar para acesso concorrente (Laravel + EA ao mesmo tempo)
+   Print("[SQLite] Configurando para acesso concorrente...");
+   
+   // 1. Configurar busy timeout (aguardar até 5 segundos se arquivo estiver bloqueado)
+   int timeoutResult = sqlite3_busy_timeout(dbHandle, 5000);
+   if(timeoutResult == SQLITE_OK)
+   {
+      Print("[SQLite] ✓ Busy timeout configurado: 5000ms");
+   }
+   else
+   {
+      Print("[SQLite] AVISO: Falha ao configurar busy timeout (código: ", timeoutResult, ")");
+   }
+   
+   // 2. Configurar WAL mode (Write-Ahead Logging) - melhora acesso concorrente
+   string errorMsg = "";
+   string walSQL = "PRAGMA journal_mode=WAL;";
+   if(ExecuteSQL(walSQL, errorMsg))
+   {
+      Print("[SQLite] ✓ WAL mode configurado (melhora acesso concorrente)");
+   }
+   else
+   {
+      Print("[SQLite] AVISO: Falha ao configurar WAL mode: ", errorMsg);
+      Print("[SQLite] Continuando sem WAL mode...");
+   }
+   
+   // 3. Configurar synchronous para melhor performance com WAL
+   string syncSQL = "PRAGMA synchronous=NORMAL;";
+   if(ExecuteSQL(syncSQL, errorMsg))
+   {
+      Print("[SQLite] ✓ Synchronous configurado para NORMAL");
+   }
+   
+   Print("[SQLite] Configuração de acesso concorrente concluída");
+   
    return true;
 }
 
